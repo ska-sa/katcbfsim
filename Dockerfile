@@ -1,32 +1,25 @@
 ARG KATSDPDOCKERBASE_REGISTRY=harbor.sdp.kat.ac.za/dpp
 
-FROM $KATSDPDOCKERBASE_REGISTRY/docker-base-gpu-build AS build
+FROM $KATSDPDOCKERBASE_REGISTRY/docker-base-gpu-build:install_pinned_ng AS build
 
 # Enable Python 3 environment
-# uv is installed in ~/.local/bin in the base image
-# Activate the base image virtualenv and make uv available
-ENV PATH="/home/kat/.local/bin:$PATH_PYTHON3" VIRTUAL_ENV="$VIRTUAL_ENV_PYTHON3"
+ENV PATH="$PATH_PYTHON3" VIRTUAL_ENV="$VIRTUAL_ENV_PYTHON3"
 
 # Install dependencies.
 COPY --chown=kat:kat requirements.txt /tmp/install/requirements.txt
-#Replace install_pinned.py with uv 
-RUN uv pip compile /tmp/install/requirements.txt \
-        -c /home/kat/docker-base/base-requirements.lock \
-        -c /home/kat/docker-base/gpu-requirements.lock \
-        -o /tmp/install/requirements.lock && \
-    uv pip install --no-deps -r /tmp/install/requirements.lock && \
-    uv pip check
+RUN install_pinned.py -r /tmp/install/requirements.txt
 
 # Install the package
 COPY --chown=kat:kat . /tmp/install/katcbfsim
-RUN cd /tmp/install/katcbfsim && \
-    python3 ./setup.py clean   && \
-    uv pip install --no-deps . && \
+WORKDIR /tmp/install/katcbfsim
+RUN uv pip install --no-deps . && \
     uv pip check
+# Sanity test
+RUN python -c 'import katcbfsim; print("Successful import")'
 
 #######################################################################
 
-FROM $KATSDPDOCKERBASE_REGISTRY/docker-base-gpu-runtime
+FROM $KATSDPDOCKERBASE_REGISTRY/docker-base-gpu-runtime:install_pinned_ng
 LABEL maintainer="sdpdev+katcbfsim@ska.ac.za"
 
 # Install from the build stage
