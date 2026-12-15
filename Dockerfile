@@ -1,22 +1,17 @@
-ARG KATSDPDOCKERBASE_REGISTRY=sdp-docker-registry.kat.ac.za:5000
+ARG KATSDPDOCKERBASE_REGISTRY=harbor.sdp.kat.ac.za/dpp
 
-FROM $KATSDPDOCKERBASE_REGISTRY/docker-base-gpu-build as build
-
-# Enable Python 3 environment
-ENV PATH="$PATH_PYTHON3" VIRTUAL_ENV="$VIRTUAL_ENV_PYTHON3"
+FROM $KATSDPDOCKERBASE_REGISTRY/docker-base-gpu-build AS build
 
 # Install dependencies.
 COPY --chown=kat:kat requirements.txt /tmp/install/requirements.txt
-RUN install_pinned.py -r /tmp/install/requirements.txt
+RUN uv pip install --no-deps -r /tmp/install/requirements.txt && \
+    uv pip check
 
 # Install the package
 COPY --chown=kat:kat . /tmp/install/katcbfsim
-WORKDIR /tmp/install/katcbfsim
-RUN python ./setup.py clean
-RUN pip install --no-deps .
-RUN pip check
-# Sanity test
-RUN python -c 'import katcbfsim; print("Successful import")'
+RUN cd /tmp/install/katcbfsim && \
+    uv pip install --no-deps . && \
+    uv pip check
 
 #######################################################################
 
@@ -26,6 +21,7 @@ LABEL maintainer="sdpdev+katcbfsim@ska.ac.za"
 # Install from the build stage
 COPY --from=build --chown=kat:kat /home/kat/ve3 /home/kat/ve3
 ENV PATH="$PATH_PYTHON3" VIRTUAL_ENV="$VIRTUAL_ENV_PYTHON3"
+
 # Allow raw packets (for ibverbs raw QPs)
 USER root
 RUN setcap cap_net_raw+p /usr/local/bin/capambel
